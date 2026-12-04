@@ -433,9 +433,49 @@ The demo clear didn't move at all: 29 of 48, the same as round 3, the same withi
 
 So I changed my own rule. The lever had been the crowd and its mix, and only that. For week 2 it now includes what the crowd pays: the gold each rat drops. Not the bill, not HP, not damage. Just how much a week-2 night earns you for surviving it.
 
-{/* TODO: rounds 5+, the income lever. The gold cut, the bands table, and what it taught. */}
+### Round 5
 
-{/* TODO: confirm run, seeds 49-96. The final candidate's demo clear on fresh seeds, beside seeds 1-48. */}
+The game has one number for how much week 2's rats pay: a multiplier on kill coins for that week only. Machines, lockboxes and the bill don't read it, and neither does any other week. The model sized the cut from round 4's runs. Each run's margin against the bill, minus what a smaller multiplier would have taken out of it, put a 10% cut at 56%. The real game would land lower, because less gold also buys fewer upgrades.
+
+```ini
+# data/balance/act1/enemy_ramp.tres, kill-gold multiplier per week (week 2 is the middle one)
+-gold_by_week = PackedFloat64Array(1, 2.702, 9.743)
++gold_by_week = PackedFloat64Array(1, 2.432, 9.743)
+```
+
+Thursday also got its Runts back in the last wave, with the wall kept in front of them.
+
+<BarChart
+  title="Week-2 Lab round 5: KO share against the bands"
+  categories={['N7 Tue', 'N8 Wed', 'N9 Thu']}
+  series={[
+    { name: 'Start line', values: [0.17, 0.3, 0.28], tone: 'muted' },
+    { name: 'Round 5', values: [0.35, 0.56, 0.43], tone: 'ink' },
+  ]}
+  bands={[
+    { min: 0.22, max: 0.42 },
+    { min: 0.38, max: 0.62 },
+    { min: 0.38, max: 0.62 },
+  ]}
+  bandLabel="Target band"
+  decimals={2}
+  max={0.8}
+  xLabel="Night"
+  yLabel="KO share"
+  caption="owner_play, seeds 1-48, out of 46 nights each. All three nights inside their bands."
+/>
+
+Every band passed, for the first time in five rounds. The demo clear landed at 48%, 23 of 48. The crowd rose 52, 60, 68 from Tuesday to Thursday. The no-deals ratio fell to 0.65, past the 0.75 bar for the first time. The fixed builds stayed above their floors on all three nights. Clearers still finished with 40,506 in hand against a 67,014 bill, close to today's 42,207, so the cut didn't squeeze the runs that were winning.
+
+The model said 56% and the game said 48%. That gap is the knock-on the model note warned about: less gold, fewer upgrades, more knockouts. About four runs' worth.
+
+A cut of a tenth to one number did what four rounds of rearranging the crowd couldn't. Looking back, round 1 had already said so. The crowd was never the problem. What the crowd paid was.
+
+### The confirm run
+
+One more check before anything else: the same candidate on 48 seeds it had never seen, 49 to 96. Five rounds of tuning on seeds 1 to 48 can fit the dice instead of the game, and fresh seeds are how I find out.
+
+The demo clear landed at 48% again, 23 of 48. The no-deals ratio read 0.74, still under the bar. Two per-night readings slipped just outside their bands on the new seeds: Thursday's knockouts at 0.36 against a floor of 0.38, and Wednesday's peak crowd at 66 against a ceiling of 62. At 48 seeds both are inside the noise, and the confirm run's one job was the clear. It held.
 
 _[TODO: final result. One sentence: where the demo clear landed on seeds 1-48 and on fresh seeds 49-96, and whether the clips passed.]_
 
@@ -447,13 +487,12 @@ So the harness has an order, and it is a written decision in the repo, not a hab
 
 The clips come from the real game, windowed, cropped close for a phone: one per night, about 25 seconds of its signature moment, with today's same moment beside it.
 
-{/* TODO: record with src/debug/week_curve_capture/clip.sh --week=2 --night=2, the Valet rush, start line beside round N */}
-
 <Video
-  src="/videos/blog/raccoon-heist/TODO-tuesday-rush-before-after.mp4"
+  src="/videos/blog/raccoon-heist/tuesday-rush-before-after.mp4"
+  poster="/videos/blog/raccoon-heist/tuesday-rush-before-after-poster.webp"
   title="Night 7 side by side: today's Valet pack on the left, the Valet rush through every door on the right"
   label="Tuesday, before and after"
-  caption="TODO: the Tuesday clip. Left: the start line's wave 4. Right: the candidate's rush."
+  caption="Night 7, the same 25 seconds on the same seed. Left: the game today. Right: round 5. Both start from a saved week-2 build without the rush, so the real nights the bots play are 13 to 31% busier than this."
 />
 
 Then the test I like most. Three unlabeled clips, one per night, shuffled. I have to name each night. If I can't tell Tuesday from Thursday, the three signatures didn't land, and it doesn't matter what the bands say. My answer and my OK get recorded with a date before the first commit that touches a shipped file. If the blind test fails, the Lab is allowed one more lever it doesn't get otherwise: a new opening wave per night.
