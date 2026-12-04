@@ -1,0 +1,577 @@
+---
+title: "The Wall Isn't Where You Lose: Balancing Raccoon Heist With Bots and Data"
+description: "Week 2's Friday knocks out 78% of the runs that reach it. The obvious fix was to soften Friday. The bots said those runs were lost three nights earlier. How I balance Raccoon Heist with persona bots, 48 seeds, bands written before tuning, and a veto that only my eyes can use. Part 3 of the Building Raccoon Heist series."
+publishedAt: '2027-01-12'
+category: 'ai'
+tags:
+  [
+    'raccoon-heist',
+    'game-balance',
+    'godot',
+    'playtest-bots',
+    'ai-workflow',
+    'claude-code',
+    'agentry',
+    'building-raccoon-heist',
+  ]
+featured: false
+type: 'experiment'
+author: 'Esteban Estrada'
+thumbnail: '/images/blog/raccoon-heist-03-the-wall.webp'
+series: 'Building Raccoon Heist'
+seriesOrder: 3
+---
+
+{/* DRAFT. No draft flag exists in this repo: publishedAt is set in the future, but the post still lists if deployed. */}
+
+_This is part 3 of Building Raccoon Heist. [Part 1](/experiments/raccoon-heist-a-game-is-not-a-visualizer) was about finding the game's reason, [part 2](/experiments/raccoon-heist-feel) about making it feel alive. This one is about balance._
+
+Here is the last night of week 2 in Raccoon Heist. Friday. The bill is due at dawn, the floor is full of rats, and Rocco, a masked raccoon defending a casino he won from the Rat Mob's Boss with five aces, is down to 3 of his 11 HP. He kills the Enforcer with seven seconds left. The floor fills back up. He makes it to the bell.
+
+<Video
+  src="/videos/blog/raccoon-heist/night-10-friday.mp4"
+  poster="/videos/blog/raccoon-heist/night-10-friday-poster.webp"
+  title="Night 10 in Raccoon Heist: Rocco, on 3 HP, kills the Enforcer and reaches the bell alive, short of the bill"
+  label="Night 10, week 2 Friday"
+  caption="The last 30 seconds of night 10 at real speed, played by the bot that plays like me, from a saved week-2 start rather than its own week. The clip stops a second before the bell; Rocco makes it, with 17.6K in hand and 65.7K owed."
+/>
+
+He survives, and the run is lost anyway. The bill wins.
+
+Most runs don't even get that far. Out of 46 runs where my bot reaches Friday, 36 end in a knockout. That is 78%. No other night is close.
+
+<BarChart
+  title="Knockouts per night, owner_play, 48 seeds"
+  categories={['N1', 'N2', 'N3', 'N4', 'N5', 'N6', 'N7', 'N8', 'N9', 'N10']}
+  series={[
+    {
+      name: 'KO share',
+      values: [0, 12.5, 2.1, 12.5, 8.3, 0, 17.4, 30.4, 28.3, 78.3],
+    },
+  ]}
+  unit="%"
+  max={100}
+  highlight={[9]}
+  xLabel="Night (1-5 week 1, 6-10 week 2)"
+  yLabel="Runs knocked out"
+  caption="KO nights over the runs that played that night: 48 in week 1, 46 in week 2. Night 10 holds 36 of the 71 week-2 knockouts."
+/>
+
+When a chart looks like that, the fix writes itself. Friday is a wall. Lower the wall.
+
+I almost did. Then I looked at who gets knocked out on Friday, and it turned out to be nearly everyone, winners included.
+
+**The wall is where runs end. It isn't where they're lost.**
+
+This post is about how I found that out: bots that play like me, a sweep of 48 seeds, a target written down before any tuning, and a rule that no number lands until I've watched it. And about the AI agents that run most of it, including where they got it wrong.
+
+## The game in three lines
+
+A masked raccoon wins a run-down casino from the Rat Mob. Now he must defend it night after night and pay the Rat Boss's weekly bill: five nights a week, the bill shown on Monday and due at Friday's dawn. You only move; the cards fire themselves, and the one deliberate click is pulling a slot machine.
+
+Two rules matter for this post. **Every spend is a bet**: the gold that buys an upgrade is gold the bill needs. And **survival is income**: a knockout ends the night early and forfeits its densest waves, which are where most of the gold is. The build I'm balancing ends at the second Friday, so a "clear" means paying week 2's bill.
+
+## The bots
+
+I can't play the game 48 times every time I touch a number. So bots play it, headless, in the real game, with the real rules. Each bot is a persona: a resource file that says how it moves, when it pays, what it buys.
+
+The one that matters most is `owner_play`. It plays like me.
+
+```ini
+; data/playtest/personas/owner_play.tres (trimmed)
+[sub_resource type="Resource" id="Resource_move"]
+default_tactic = &"dodge"
+fear_radius = 90.0
+coin_greed = 0.2
+chest_greed = 0.5
+reaction_s = 0.1
+
+[sub_resource type="Resource" id="Resource_dawn"]
+rule = &"pay_part"
+params = { "payments": 4 }
+
+[sub_resource type="Resource" id="Resource_shop"]
+rule = &"chase_lines"
+params = { "budget": 0.5, "lines": ["shiny_coins:1", "quick_wrist:1", "sharp_cards:1", "deal:crit_kit", ...] }
+```
+
+"Like me" is not a vibe. Its movement was fitted to a recording of me playing week 1: how far I keep from rats, how often I detour for coins, how fast I react. It dodges the way a person does, stepping out of every attack telegraph it has noticed before it lands, and otherwise away from the crowd by the most open of 16 directions. At dawn it pays a 25% share of the bill whenever its gold covers it, up to four shares, because that is what I do:
+
+```gdscript
+# src/debug/playtest/policies/dawn_policy.gd
+if rule == PAY_PART:
+	var step := float(state.get("step", 0.0))
+	if step > 0.0 and def.params.has(PAYMENTS) and _paid_steps(state, step) >= int(def.params[PAYMENTS]):
+		return [DawnPoint.KEEP, "has made its %d payments: keeps the gold" % int(def.params[PAYMENTS])]
+	if legal.has(DawnPoint.PAY_PART) and step > 0.0 and float(state.get("gold", 0.0)) >= step:
+		return [DawnPoint.PAY_PART, "pays the bump share whenever the gold covers it"]
+	return [DawnPoint.KEEP, "short of the bump share or nothing owed: saves for a later dawn"]
+```
+
+Every choice comes back with a reason string. That sounds like a nicety. It is the reason I can read a run's `actions.jsonl` and know why a bot was broke on Thursday.
+
+Around `owner_play` sits a cast, and each one exists to ask one question:
+
+| Persona                          | How it plays                                                | The question it answers                       |
+| -------------------------------- | ----------------------------------------------------------- | --------------------------------------------- |
+| `owner_play`                     | Me: dodges, plays slots, pays early, buys lines and deals   | Where does the demo clear land?               |
+| `owner_play_nodeals`             | Me, with every deal removed                                 | Do deals matter?                              |
+| `owner_play_nobuy`               | Me, buying nothing in the shop                              | Can you win without a build?                  |
+| `circler`                        | Walks a figure 8, never fights toward enemies, buys nothing | Can you win by not playing?                   |
+| `all_in_median`, `all_in_strong` | Fixed builds that kite the crowd                            | Is the curve fair to builds that don't adapt? |
+| `owner_week1` (small)            | My recorded first week, buying nothing                      | Where is week 1's floor?                      |
+
+Each persona plays 48 seeds. The game is deterministic: every random draw comes from a named stream, so the same seed replays the same night. That matters twice. It makes a sweep a measurement instead of a mood, and it gives me a free check: when I change only nights 7 to 9, week 1 and night 6 must come out identical, seed by seed. If they don't, the harness is broken, not the balance.
+
+<Terminal
+  title="The baseline, both sweeps"
+  lines={[
+    {
+      type: 'input',
+      prompt: '$',
+      content:
+        'agentry run --limit 3h --lock godot --wait 60m -- python3 -I sweep_long.py wc_builds',
+    },
+    { type: 'comment', content: '6 personas x 48 seeds = 288 jobs, 3 at a time, headless, silent' },
+    { type: 'success', content: '288 of 288 played, 1 h 17 min 09 s' },
+    {
+      type: 'input',
+      prompt: '$',
+      content:
+        'agentry run --limit 3h --lock godot --wait 60m -- python3 -I sweep_long.py wc_scorecard',
+    },
+    { type: 'comment', content: '4 personas x 48 seeds = 192 jobs' },
+    { type: 'success', content: '192 of 192 played, 1 h 27 min 45 s' },
+    { type: 'divider', content: '' },
+    {
+      type: 'input',
+      prompt: '$',
+      content: 'python3 -I tools/playtest/scorecard.py wc_scorecard --header',
+    },
+    {
+      type: 'input',
+      prompt: '$',
+      content:
+        'python3 -I tools/balance/bal.py report --curve --curve-from exports/playtest/wc_builds',
+    },
+  ]}
+/>
+
+Each night a bot plays gets a verdict. The rule fits in four lines. Keeping it the only rule took two more commits, which I'll get to:
+
+```gdscript
+# src/debug/playtest/playtest_driver.gd
+# PASS, FAIL or NONE (n/a): a night owing nothing has no pressure to judge, and one with no bot band has no verdict.
+static func bot_verdict(record: Dictionary, night: int) -> String:
+	if float(record.get("demand", 0.0)) <= 0.0 or not BANDS.has_bot_band(night):
+		return "NONE"
+	return "PASS" if BANDS.bot_failures(record).is_empty() else "FAIL"
+```
+
+### The oracles: proof that a refactor didn't move the game
+
+Bots measure balance. They also make a second thing possible: proving that a change which shouldn't touch gameplay didn't.
+
+`tools/ci/parity.sh` runs the night simulator headless, nights 1 to 3 on seeds 1 to 5, keeps only the deterministic fields of every night and diffs them against a recorded baseline:
+
+```python
+# tools/ci/parity.sh, the Python inside it: the only fields it compares
+FIELDS = ("seed", "night", "kills", "spawns", "gold_at_deadline", "hp_lost", "margin", "paid")
+```
+
+There are two. **Oracle A** runs a frozen run whose every data file has a parity twin, and it is never rewritten for a feature: a diff is a bug in the task, full stop. **Oracle B** runs the shipped short run, and it may change only when a task's plan says it will. Re-recording it is a ritual: run it twice to prove determinism, read the per-night medians old against new, accept only what the task explains.
+
+This is what lets agents refactor a game at all. "The tests pass" says the code does what the tests say. "Both oracles are identical" says nobody's night got harder.
+
+## A target before tuning
+
+The bots produce numbers. Numbers aren't a target. So before tuning anything, the target is written down as **bands**, and a scorecard checks them:
+
+```python
+# tools/playtest/scorecard.py
+CLEAR_BAND = (40.0, 60.0)  # percent of owner_play's runs that clear the demo
+NOBUY_MAX = 1              # clears of the no-buy bot
+NODEALS_RATIO_MAX = 0.75
+```
+
+Read them as sentences. The bot that plays like me should clear 40 to 60% of the time: a coin flip with some skill in it. A player who never buys anything should basically never clear. A player who skips every deal should clear at most three quarters as often as one who takes them. Nobody gets knocked out on a Monday. A bot that just walks a figure 8 and works the slots must never pay week 1's bill in full.
+
+The 40 to 60% band is aimed at 50 on purpose. At 48 seeds, a clear rate carries about ±7 points of noise. Aim at 58 and luck alone will push you out.
+
+Then, a start line. Before the week-2 work, one task did nothing but measure: no game, data or tool file changed. Its reading against the one before it:
+
+<StatBlock
+  title="The start line, owner_play, seeds 1-48"
+  stats={[
+    { value: '23% → 69%', label: 'Demo clear, two readings' },
+    { value: '40-60%', label: 'The band' },
+    { value: '0.79', label: 'No-deals ratio (bar 0.75)' },
+    { value: '78%', label: 'Night-10 KO share' },
+  ]}
+/>
+
+Between the two readings, a stretch of work on enemies, nights and the boss duel moved the demo clear from 11 of 48 to 33 of 48. Too hard became too easy. That is normal; it's why you write the band first. Without one, 69% feels like "finally, it's fun" and you ship it.
+
+## Where runs are really lost
+
+So the game is too easy, and Friday is where the knockouts are. Make Friday harder? It already knocks out 78%. Soften it, and the game gets easier still. Neither direction makes sense, and that is the first hint that Friday isn't the lever.
+
+The start line splits the 46 runs that reach week 2 into the 33 that pay the bill and the 13 that don't, and asks when each one was first knocked out in week 2:
+
+<BarChart
+  title="First week-2 knockout, clearers vs losers"
+  categories={['None', 'N7', 'N8', 'N9', 'N10']}
+  series={[
+    { name: 'Clearers (33 runs)', values: [15, 3, 21, 6, 55] },
+    { name: 'Losers (13 runs)', values: [0, 54, 23, 15, 8] },
+  ]}
+  unit="%"
+  max={60}
+  xLabel="Night of the first week-2 KO"
+  yLabel="Share of the group"
+  caption="Clearers: none 5, night 7 1, night 8 7, night 9 2, night 10 18. Losers: night 7 7, night 8 3, night 9 2, night 10 1. Shares of each group, rounded."
+/>
+
+There it is. A clearer's first week-2 knockout is on Friday in 18 of 33 runs. A loser's is on Tuesday, night 7, in 7 of 13, and no later than Thursday in 12 of 13. And **26 of the 33 clearers were also knocked out on night 10**. They paid anyway.
+
+Why? Because by Friday they had already paid. The bot pays a share at each dawn when it can, and the two groups arrive at Friday in very different shape:
+
+<StatBlock
+  title="Clearers vs losers, entering the last night"
+  stats={[
+    { value: '0.50', label: 'Bill paid early, clearers (p50)' },
+    { value: '0.25', label: 'Bill paid early, losers (p50)' },
+    { value: '42,207', label: 'Gold at the end, clearers' },
+    { value: '32,046', label: 'Gold at the end, losers' },
+  ]}
+/>
+
+The bill is 67,014 for both. A Friday knockout costs a clearer the last waves of income, but half the bill is already gone and the rest is in the pocket. A loser was usually knocked out earlier in the week, twice or more in 12 of 13 runs, and those knockouts ate the income that would have paid early. Friday just reads the verdict out loud.
+
+The model note put a number on it. Runs with no knockout on nights 7 to 9 clear 23 of 24. One knockout: 6 of 12. Two or more: 4 of 10. And a knockout on Tuesday specifically: 1 of 8.
+
+<Comparison
+  title="Where to tune week 2"
+  wrong="Night 10 knocks out 78%, so soften night 10. (26 of 33 clearers are knocked out there too. The game gets easier, and the runs that were lost on Tuesday are still lost.)"
+  right="Runs are split on nights 7-9, so tune nights 7-9. Leave night 10 alone and report it. (One KO there halves the clear: 23 of 24 with none, 6 of 12 with one.)"
+  language="text"
+/>
+
+That changed the whole job. Night 10 is out of scope: reported, not tuned. The work is nights 7, 8 and 9, and the lever is the crowd and its mix: more rats alive, quicker spawns, one mixed group or door rush per night. Not enemy HP, not the bill, not damage, not speed. More HP makes the same fight longer. A different crowd makes it a different fight, and I wanted three nights that feel like three fights, not one long one.
+
+### The signature waves were draining the crowd
+
+While sizing the change, the model found a bug in my design, not the code. Each of nights 7 to 9 has a "signature" wave: Tuesday's Valet pack, Thursday's "Sharks behind a Thug wall". A pack wave uses a table with one kind under its own cap. And the spawner waits while every kind in the table is at its cap:
+
+```gdscript
+# src/rules/interval_schedule_state.gd
+func tick(dt: float, _progress: float, alive: int, out: Array[EnemyDef], kind_alive: Dictionary = {}) -> void:
+	_timer -= dt
+	if _timer > 0.0 or alive >= _table.max_alive or not SpawnRules.can_pick(_table, kind_alive, out):
+		return
+	_timer = SpawnRules.next_interval(_table, _rng)
+	out.append(SpawnRules.pick(_table, _rng, kind_alive, out))
+```
+
+So the wave meant to be the night's big moment was its quietest. Thursday's wall (Thugs only, cap 6, its burst of 13 clipped to 6) spawned a median of 29 rats against 95 in the wave before it and 135 after. And the "Sharks behind a Thug wall" held no Sharks at all. The name was a promise the data never kept.
+
+## The Lab
+
+Changes are tried in a Lab, never on main. The rules:
+
+<ProcessFlow
+  title="One Lab round"
+  steps={[
+    {
+      title: 'Patch',
+      description:
+        'The candidate is an uncommitted patch in the run folder. Allowed knobs: table weights, spawn intervals, per-kind caps, each wave’s burst. Nothing else.',
+    },
+    {
+      title: 'Scratch worktree',
+      description:
+        'The patch is applied in a throwaway git worktree, so main never sees a half-tuned number.',
+    },
+    {
+      title: 'Sweep',
+      description:
+        'Rounds sweep owner_play and owner_play_nodeals on seeds 1-48. The last round runs both full sweeps and the curve report.',
+    },
+    {
+      title: 'Read the bands',
+      description:
+        'Every band PASS or FAIL against the baseline, in one table. At most three rounds, then stop and report.',
+    },
+    {
+      title: 'Confirm',
+      description:
+        'The final candidate runs again on fresh seeds 49-96 and must land in 40-60% there too. One sample can hit 50% by luck.',
+    },
+  ]}
+/>
+
+The three-round cap is not about compute. It's about knowing when a lever is the wrong lever. If three honest rounds can't land it, the next question is mine, not the bot's.
+
+Before round 1, a model note sets every band and names where each number comes from: a model script, a read of the shipped data, or the baseline. The demo clear stays 40 to 60%. Each night's knockout share gets its own band:
+
+| Night        | Today | Band        | Why this band                                  |
+| ------------ | ----- | ----------- | ---------------------------------------------- |
+| 7, Tuesday   | 0.17  | 0.22-0.42   | Lowest on purpose: a Tuesday KO costs the most |
+| 8, Wednesday | 0.30  | 0.38-0.62   | Room for the clear to land mid-band            |
+| 9, Thursday  | 0.28  | 0.38-0.62   | As Wednesday                                   |
+| 10, Friday   | 0.78  | report only | Not the target                                 |
+
+The bands hang together: with all three nights at the low ends, the model gives a 59.8% clear; at the high ends, 45.0%; at the aims, 50.7%. Plus the crowd (peak alive rising Tuesday to Thursday), a floor for the fixed builds (no more than 20% fewer seconds survived on nights 7 to 9; they already clear 0 and 1 of 48, so a clear band can't read), the no-deals ratio not getting worse, night length unchanged, and week 1 untouched.
+
+Each night got one signature. Tuesday: a Valet rush through every door at once. Wednesday: Card Sharks inside a Runt swarm. Thursday: the wall, finally with the Sharks behind it. Round 1 sized them from the model. Tuesday's rush, for example:
+
+```diff
+# data/nights/week/w2_tue.tres, wave 4
+-burst = 5
++burst = 8
+
+# data/spawns/week/w2_feat_tue_wave4.tres, the Valet pack
+-max_alive = 4
++max_alive = 8
+```
+
+### Round 1
+
+<BarChart
+  title="Week-2 Lab round 1: KO share against the bands"
+  categories={['N7 Tue', 'N8 Wed', 'N9 Thu']}
+  series={[
+    { name: 'Start line', values: [0.17, 0.3, 0.28], tone: 'muted' },
+    { name: 'Round 1', values: [0.52, 0.46, 0.7], tone: 'ink' },
+  ]}
+  bands={[
+    { min: 0.22, max: 0.42 },
+    { min: 0.38, max: 0.62 },
+    { min: 0.38, max: 0.62 },
+  ]}
+  bandLabel="Target band"
+  decimals={2}
+  max={0.8}
+  xLabel="Night"
+  yLabel="KO share"
+  caption="owner_play, seeds 1-48, out of 46 nights each. Round 1 moved every night up, and overshot two of them."
+/>
+
+The demo clear fell from 69% to 62% (30 of 48): the right direction, two points short of the band. Wednesday landed in its band. Tuesday overshot to 0.52 against 0.22 to 0.42, when the model had predicted about a third. Thursday overshot to 0.70.
+
+The crowd told the same story. Peak alive was meant to rise Tuesday to Thursday. Round 1 read 59.5, 51.5, 55.5: Tuesday's rush made Tuesday the biggest crowd of the three, and the order broke.
+
+Some things held. The fixed builds stayed above their floors on all three nights. The no-deals ratio moved from 0.79 to 0.77. Night 6 stayed at zero knockouts, and the no-buy and circler rows came out as before. Night 10, untouched, moved from 0.78 to 0.74, which at 46 nights is inside the noise.
+
+One more thing is worth naming. The model puts the clear at 45% when all three nights sit at the top of their bands. Round 1 had two nights above the top, and the clear stayed at 62%. The model note had flagged that risk before the round: more rats is also more kill gold, and the model can't see gold. Whether that's what happened is round 2's question, not a conclusion.
+
+### Round 2
+
+So round 2 went after the gold. A Thug carries 45 HP and drops 3 coins; a Runt carries 12 HP and drops 2. Round 2 kept the Runts near today's rate and moved the pressure onto Thugs and Sharks: more health to chew through, less gold for chewing it.
+
+<BarChart
+  title="Week-2 Lab round 2: KO share against the bands"
+  categories={['N7 Tue', 'N8 Wed', 'N9 Thu']}
+  series={[
+    { name: 'Start line', values: [0.17, 0.3, 0.28], tone: 'muted' },
+    { name: 'Round 2', values: [0.33, 0.37, 0.74], tone: 'ink' },
+  ]}
+  bands={[
+    { min: 0.22, max: 0.42 },
+    { min: 0.38, max: 0.62 },
+    { min: 0.38, max: 0.62 },
+  ]}
+  bandLabel="Target band"
+  decimals={2}
+  max={0.8}
+  xLabel="Night"
+  yLabel="KO share"
+  caption="owner_play, seeds 1-48, out of 46 nights each. Tuesday in its band, Wednesday a hair under, Thursday well over."
+/>
+
+The demo clear landed inside the band: 58%, 28 of 48. That was the headline number, and on its own it would have looked like a win. Three other bands said no. Wednesday sat at 0.37, one point under its floor. Thursday's Thug wall knocked out 0.74 of the nights. The crowd read 54.5, 47.5, 62: Wednesday was now the quietest of the three. And the no-deals ratio got worse, 0.79 to 0.82, which was the one thing I had said it must not do.
+
+The lesson was in the losers, not the averages. A Thursday KO barely matters anymore: in round 2, 17 of the 34 runs knocked out on night 9 still cleared the week. The KO that decides a run is Tuesday's.
+
+### Round 3
+
+Round 3 went back to the crowd, aimed where round 2 had missed. Tuesday's Valet rush got bigger: the pack's cap went from 8 to 10. Wednesday became a Runt swarm, three quarters Runts, its waves arriving 15 to 25% faster. Thursday's early waves went back to today's, with the Thug wall kept on wave 5.
+
+<BarChart
+  title="Week-2 Lab round 3: KO share against the bands"
+  categories={['N7 Tue', 'N8 Wed', 'N9 Thu']}
+  series={[
+    { name: 'Start line', values: [0.17, 0.3, 0.28], tone: 'muted' },
+    { name: 'Round 3', values: [0.26, 0.54, 0.67], tone: 'ink' },
+  ]}
+  bands={[
+    { min: 0.22, max: 0.42 },
+    { min: 0.38, max: 0.62 },
+    { min: 0.38, max: 0.62 },
+  ]}
+  bandLabel="Target band"
+  decimals={2}
+  max={0.8}
+  xLabel="Night"
+  yLabel="KO share"
+  caption="owner_play, seeds 1-48, out of 46 nights each. Tuesday and Wednesday in their bands, Thursday still over."
+/>
+
+Tuesday and Wednesday landed. The no-deals ratio came back to 0.76, better than today. The fixed builds stayed above their floors. Thursday was still too hard at 0.67, its crowd now smaller than Wednesday's (50, 62.5, 51), and the demo clear read 60.4%: 29 of 48, one run over the line.
+
+Three rounds, three clears: 62%, 58%, 60%. With 48 seeds the noise on that number is about seven points either way, so the three can't be told apart. That was the real finding. The knockouts on nights 7 to 9 had roughly doubled, from 35 to 68. But every extra rat drops gold, so a night that ends in a knockout at 150 seconds has often already paid more than a whole night used to. More crowd makes week 2 feel harder without making it much harder to clear.
+
+The Lab's budget was three rounds, and it stopped there with no pass. I gave it one more, for Thursday only: a real wall of Thugs and Sharks with no Runts in it, sized so Thursday's crowd is the biggest of the three.
+
+### Round 4
+
+Thursday's wave 5 now opens with 11 Thugs, 4 Sharks and 1 Runt. It reads as a wall, and for the first time the crowd rose the way the design said it should: 50, 62.5, 63, Tuesday to Thursday.
+
+And Thursday got easier. Its knockouts fell from 0.67 to 0.22, below today's 0.28. My read is that a wall of slow, heavy enemies is something you can walk around, and the fast Runts I took out were the part that had been catching Rocco. The telemetry backs it: on these nights the Runts land most of the hits.
+
+The demo clear didn't move at all: 29 of 48, the same as round 3, the same within noise as rounds 1 and 2. Four rounds had now moved Tuesday, Wednesday and Thursday every way the spec allowed, and the clear sat at 58 to 62% through all of it. That's the result I should have expected after round 1. As long as every rat pays, more rats is not more pressure on the bill. It's more income with a little more danger attached.
+
+So I changed my own rule. The lever had been the crowd and its mix, and only that. For week 2 it now includes what the crowd pays: the gold each rat drops. Not the bill, not HP, not damage. Just how much a week-2 night earns you for surviving it.
+
+{/* TODO: rounds 5+, the income lever. The gold cut, the bands table, and what it taught. */}
+
+{/* TODO: confirm run, seeds 49-96. The final candidate's demo clear on fresh seeds, beside seeds 1-48. */}
+
+_[TODO: final result. One sentence: where the demo clear landed on seeds 1-48 and on fresh seeds 49-96, and whether the clips passed.]_
+
+## Feel has a veto
+
+Bots measure difficulty. They can't tell me whether Tuesday feels like Tuesday.
+
+So the harness has an order, and it is a written decision in the repo, not a habit: model, then bands, then the Lab, then **my OK on a clip**, then code. No number lands on main until I've watched it.
+
+The clips come from the real game, windowed, cropped close for a phone: one per night, about 25 seconds of its signature moment, with today's same moment beside it.
+
+{/* TODO: record with src/debug/week_curve_capture/clip.sh --week=2 --night=2, the Valet rush, start line beside round N */}
+
+<Video
+  src="/videos/blog/raccoon-heist/TODO-tuesday-rush-before-after.mp4"
+  title="Night 7 side by side: today's Valet pack on the left, the Valet rush through every door on the right"
+  label="Tuesday, before and after"
+  caption="TODO: the Tuesday clip. Left: the start line's wave 4. Right: the candidate's rush."
+/>
+
+Then the test I like most. Three unlabeled clips, one per night, shuffled. I have to name each night. If I can't tell Tuesday from Thursday, the three signatures didn't land, and it doesn't matter what the bands say. My answer and my OK get recorded with a date before the first commit that touches a shipped file. If the blind test fails, the Lab is allowed one more lever it doesn't get otherwise: a new opening wave per night.
+
+{/* TODO: the blind test. Three shuffled clips, my answers, and whether I got them right. */}
+
+<Video
+  src="/videos/blog/raccoon-heist/TODO-blind-test.mp4"
+  title="Three unlabeled, shuffled clips of nights 7, 8 and 9 for a blind test"
+  label="Blind test: name the night"
+  caption="TODO: the three shuffled clips. Answers at the end of the post."
+/>
+
+The spec says it better than I can: _the clips show the crowd's shape, and the bots measure the difficulty._ Neither one gets to do the other's job.
+
+## The AI part, honestly
+
+Most of the legwork in this post was done by agents.
+
+I build Raccoon Heist with agents, through [Agentry](https://github.com/silentthreadstudio/agentry), a Claude Code plugin I wrote for exactly this: every task has a written contract (the files it owns, what it must keep), one agent builds it in its own git worktree, a second agent verifies it, and it lands only after my repo's own gate is green. For this Lab, agents drafted the spec, wrote the model note and its scripts, ran the sweeps unattended, often overnight, under a lock so two Godot jobs never fight over the machine, and wrote every round table you saw.
+
+<Terminal
+  title="Every number in the model note rebuilds from the raw jobs"
+  lines={[
+    {
+      type: 'input',
+      prompt: '$',
+      content:
+        'python3 -I .agentry/work/week2-lab/lab/w2read.py  .agentry/work/week2-lab/baseline/wc_scorecard .agentry/work/week2-lab/baseline/wc_builds',
+    },
+    {
+      type: 'input',
+      prompt: '$',
+      content:
+        'python3 -I .agentry/work/week2-lab/lab/w2model.py .agentry/work/week2-lab/baseline/wc_scorecard .agentry/work/week2-lab/baseline/wc_builds',
+    },
+    { type: 'comment', content: 'recounted from 192 + 288 jobs, not copied from the start line' },
+  ]}
+/>
+
+What I do is make the calls. The spec ends with open questions, each with the options, a recommendation and what it costs: should the final candidate be re-run on fresh seeds (about 1.5 hours more)? What does "not hopeless" mean for builds that already clear 0 of 48? May the crowd change the opening wave? The no-deals ratio is already over its bar; must the Lab fix it, or only not make it worse? I answer them one at a time. This time I took all six recommendations. The lever itself, crowd and mix instead of HP, and night 10 out of scope, were my calls before the spec existed.
+
+They are also wrong, regularly, in ways worth being specific about.
+
+**A reading of the code is a guess.** The spec, written by an agent, read the night's clock (how fast spawns come) as about 0.8, 0.9 and 1.05 for Tuesday to Thursday. The model note, written by another agent, checked that against the spawn counts of the opening wave and found it was 0.90, 1.19 and 1.52. The spec had left out the rush, a multiplier that lives in a different file. The catch came from a measurement, not from a smarter read.
+
+**A contract with a false premise.** A small task made the night simulator judge a night that owes nothing as n/a instead of FAIL. Its first contract said a plain simulator run of night 1 should print no FAIL. But the plain run's night 1 owes 4,500. The contract assumed night 1 owes nothing on every run, and it doesn't. The contract was amended to name a run whose night 1 really owes nothing and one that owes 4,500. Then the new rule opened a hole of its own: a banded night with no reports at all, which means the sim broke, could now read n/a. A second commit closed it:
+
+```gdscript
+# src/debug/night_sim.gd
+# A banded night with no reports at all means the sim broke: that is a FAIL, never n/a.
+summary["bot"] = "FAIL" if count == 0 and BANDS.has_bot_band(night) else \
+		PlaytestDriver.bot_verdict(median_report, night)
+```
+
+**A fix aimed at the wrong file.** Thirteen tests failed only in the editor's test runner. The first contract blamed a resource script that wasn't marked `@tool`, gave the task six files to own, and even pre-approved rewording a comment to keep one file under the line cap. It was half right: that script did need `@tool`, for one test. A proper diagnosis found the cause of the other twelve: in the editor's runner, a non-`@tool` script's static initialisers never run, so the payout forms held in another script's static variables stayed null and no payout number ever spawned. The rewritten contract is two added `@tool` lines, one per file.
+
+**A prediction is a first step, not an answer.** The model said round 1 would put Tuesday near a third. It came in at 0.52.
+
+And, to be fair, the things they did that I wouldn't have: they recounted every baseline number from the raw jobs instead of trusting the summary. And they noticed the 38 MB of baseline sweeps lived only in a leftover worktree, where one routine clean-up would delete the start line forever, and made copying it, with its commit SHA, the first acceptance criterion before any round ran.
+
+<Callout type="tip">
+  Agents are very good at running the loop and very bad at doubting its premise. Give them
+  measurements to check their reading against, a cap on rounds, and a human call at every fork.
+</Callout>
+
+## What I'd tell you to steal
+
+<DecisionLog
+  title="Balancing with bots, what held up"
+  decisions={[
+    {
+      proposal: 'Soften the night with the most knockouts',
+      verdict: 'rejected',
+      reasoning:
+        '26 of 33 clearers were knocked out on night 10 too. Runs are lost on nights 7-9; Friday only reads the verdict.',
+    },
+    {
+      proposal: 'Write the bands before the first tuning round',
+      verdict: 'accepted',
+      reasoning:
+        'Without 40-60%, the 69% reading would have felt like fun. Aim at the middle: 48 seeds carry about ±7 points.',
+    },
+    {
+      proposal: 'Build a bot that plays like you, fitted to a recording of you',
+      verdict: 'accepted',
+      reasoning:
+        'A generic bot measures a generic player. owner_play’s movement and dawn payments are mine, so its clear rate means something to me.',
+    },
+    {
+      proposal: 'Give every bot a question (no deals, no buying, the circler)',
+      verdict: 'accepted',
+      reasoning:
+        'Each persona is a falsifiable claim about the design: deals matter, the build matters, not playing never wins.',
+    },
+    {
+      proposal: 'Raise enemy HP to make the nights harder',
+      verdict: 'rejected',
+      reasoning: 'HP makes the same fight longer. Crowd and mix make a different fight.',
+    },
+    {
+      proposal: 'Trust the model’s prediction for the patch',
+      verdict: 'deferred',
+      reasoning:
+        'It sizes the first step. Round 1 overshot Tuesday by half again. The sweep decides, three rounds at most.',
+    },
+    {
+      proposal: 'Land the candidate when every band passes',
+      verdict: 'rejected',
+      reasoning: 'Bands pass first. Then the clips, then the blind test, then code.',
+    },
+  ]}
+/>
+
+## The lesson
+
+Tune where the chart is loudest and you'll fix the wrong night. Night 10 shouts; nights 7 to 9 decide. I only found that by splitting the runs and asking when the losers started losing, and I only trust it because 48 seeds of a bot that plays like me said it twice.
+
+But a passing band has never once told me a night was fun.
+
+**The data tells you where. Your eyes tell you whether.**
