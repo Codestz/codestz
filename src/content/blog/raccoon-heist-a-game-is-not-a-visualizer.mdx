@@ -1,0 +1,365 @@
+---
+title: 'A Game Is Not a Visualizer: Why Raccoon Heist Was Harder Than Guildhall'
+description: "I started Raccoon Heist thinking it would be easier than Guildhall. It wasn't. A visualizer renders something that already exists; a game has to invent its reason, its sound and its feel, and then defend them. How 4,669 commits turned into 981 written decisions, and why my job moved from building to deciding. Part 1 of the Building Raccoon Heist series."
+publishedAt: '2026-12-29'
+category: 'ai'
+tags:
+  [
+    'raccoon-heist',
+    'game-design',
+    'godot',
+    'ai-workflow',
+    'claude-code',
+    'agentry',
+    'building-raccoon-heist',
+  ]
+featured: false
+type: 'experiment'
+author: 'Esteban Estrada'
+thumbnail: '/images/blog/raccoon-heist-01-not-a-visualizer.webp'
+series: 'Building Raccoon Heist'
+seriesOrder: 1
+---
+
+This is a Monday dawn in Raccoon Heist. Don Vermino, a rat in a pinstripe suit, wants 9,000 gold by Friday. Rocco, the raccoon who won this casino from him at cards, has 144 of it paid and 1,370 in his pocket.
+
+<Figure
+  src="/images/blog/raccoon-heist/dawn-bill.webp"
+  alt="The Dawn tab of Raccoon Heist: Don Vermino grins behind a desk, a bill card shows 144 of 9.00K paid, Monday lit on a five-day row, a red 'Behind pace' tag and three choices: Pay it all, Pay 25 % and Not today"
+  label="Dawn, week 1"
+  caption="Vermino's bill: Monday to Friday, 144 of 9,000 paid. Pay a quarter now for a better booster, pay it all, or keep the gold and gamble it. 'Pay what you like. I'll write it down.'"
+/>
+
+Three buttons. Pay it all, pay 25%, or "Not today". Every gold coin you pay is a coin you can't spend on an upgrade, a slot pull or a table. Every coin you keep is a bet that you'll earn more than the bill grows.
+
+That screen is the whole game. Finding it was much harder than building it.
+
+I started Raccoon Heist thinking it was going to be easier than [Guildhall](https://guildhall.codestz.dev), my other project, a 3D world grown from a code repository. It was not. Not once you have to think about sound, about feel, about what the game is _for_, about systems that make sense together. It was a different kind of problem, and I'm still working on getting it into the right place.
+
+This series is about that problem. This first part is about why it was harder, and about the thing that changed in how I work because of it.
+
+**A visualizer shows something true. A game has to give you a reason.**
+
+## Why Guildhall was the easier problem
+
+Guildhall turns a repository into an island. Folders become villages, the commit history grows the land, agents walk through town as heroes. It was hard to build, and I wrote [a whole series](/experiments/guildhall-studio-give-ai-eyes) about the parts where AI alone wasn't enough.
+
+But Guildhall always had an answer key. The repository exists. Its folders, its history, its biggest package are facts. My job was to render them well: make the castle grow by tier, make the lamps light when the lamplighter arrives, make the feet stop skating. The hardest requirement I hit, the one I wrote [a post about](/experiments/guildhall-animations-and-timing), was "it looks right". And "right" had a reference. A sword has a reach. A clip has a ground speed. I could measure the fact behind the look.
+
+A game has no answer key. Nothing outside it says how long a night should be, why a rat drops coins, or whether paying the bill early should feel smart or scared. You make it all up. Then you have to play it and find out you were wrong, and you can't measure your way out of that, because the thing you're wrong about is whether it's fun.
+
+<Comparison
+  title="What 'done' means"
+  wrong="Guildhall: render the repository faithfully. The input is given; 'right' means true to it, and a screenshot can show you're off."
+  right="Raccoon Heist: invent the input. Why the bill, why the coins, why Friday. 'Right' means the player has a reason to care, and only playing shows you're off."
+  language="text"
+/>
+
+I didn't see that difference when I started. I saw a 2D pixel game, a smaller codebase than a 3D world, and the same agents that had just built Guildhall. I expected it to go faster. In commits, it did. In everything that mattered, it didn't.
+
+## Finding the reason
+
+The decision log of the game starts on October 19, 2026, the day of the first commit. Its first row is the genre: an active incremental roguelite with a debt deadline. Its fourth row is the theme, and the rejected column on that row is the first honest thing in the repo:
+
+> "Cursed Casino Crypt" painterly (felt forced, creepy hero, theme overload); Paper Tarot; Lucky Die
+
+So: a raccoon who defends a casino he won from the Rat Mob. Likeable hero, funny premise, a casino that can grow. That part came fast.
+
+What took longer was the _why_. A theme is not a reason. On day three, October 21, three decisions rewrote the game in an afternoon:
+
+- **A true incremental (D66).** I wanted the number climb of a game like Click the Button on top of the debt. The rejected alternative: keep the roguelite as it was.
+- **Weeks, short nights, a weekly bill (D85).** Nights were planned at about 15 minutes. In a playtest I couldn't finish one. They became 3 to 4 minutes, five to a week, with Vermino's bill shown on Monday and due at Friday's dawn. Every dawn you choose: pay early, or keep the gold.
+- **One core action (D86).** You only move Rocco. The cards fire by themselves. The one deliberate click is pulling a slot machine.
+
+That day has 246 commits, the second-busiest of the project, and one more decision I'll come back to.
+
+The reason fell out of those three. If you only move, the only decisions are about money. If the money is owed on Friday, every spend is a bet against the bill. That became the first pillar, and it's still the first line in the vision doc: _every spend is a bet._
+
+Then the story doc did something I didn't expect to matter so much. It gave every mechanic a reason inside the world:
+
+| Mechanic                      | Why it exists in the world                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Coins from goons              | The Boss pays his goons in advance. Knock one out and his pockets spill: he's paying his own protection money. |
+| Slot machines                 | The Mob rigged them years ago. Rocco knows how to make them pay him instead.                                   |
+| A knockout                    | You're on the floor, so his collector takes the sack early. Enough in it: paid. Not enough: bankrupt.          |
+| Full HP each night            | The raccoon naps on the vault between nights.                                                                  |
+| Paying early buys a booster   | Paying early puts the Boss in a good mood, so the dawn offer gets better.                                      |
+| Mojo, the currency that lasts | His luck and swagger. It lives in the mask, and nobody can repossess a mask.                                   |
+
+None of this changes a number. All of it changes how the game reads. In Guildhall the world already had meaning and I drew it. Here, the meaning was one more thing to design, and a mechanic without one felt like a spreadsheet with a raccoon on it.
+
+<Figure
+  src="/images/blog/raccoon-heist/night-4-thursday.webp"
+  alt="A night in Raccoon Heist: Rocco in a red vest runs across a run-down casino floor with peeling walls, rubble and covered tables, coins on the floor, a hand of four cards in a tray at the bottom and the HUD showing 10/10 health, the 9.00K bill and Night 4, Thursday"
+  label="Night 4, Thursday"
+  caption="A week-1 night in the boarded-up casino. You move; the cards fire; the bill sits in the HUD the whole time."
+/>
+
+## The playtests that changed the plan
+
+Having a reason on paper is not the same as having one in your hands. Three written playtests in November, all mine, all played on the latest main, are where the plan kept breaking. (There's an earlier one from October 30, mostly about lessons and modals.)
+
+<Video
+  src="/videos/blog/raccoon-heist/week1-night2-before.mp4"
+  poster="/videos/blog/raccoon-heist/week1-night2-before-poster.webp"
+  title="Week 1, night 2 in Raccoon Heist at real speed, before the week-curve work: Rocco circles, cards fire, rats burst into coins"
+  label="Week 1, night 2, before the curve work"
+  caption="Thirty seconds of week 1, night 2 at real speed, recorded on the game before the week-curve work. Busy, but the same shape as the night before it."
+/>
+
+**November 11.** Ten notes, most of them small. Two weren't. The slots "doesn't feel random at all, it is always the same combinations." And: "One thing that works extremely well on Incremental games are Damage Counter, right now our one feels dead." That second note is the whole of part 2 of this series.
+
+**November 14.** The longest one. Ten good things, fifteen bad ones. Week 1 felt good. After it, everything felt incomplete. And the one that mattered most: I upgraded a little on nights 1 and 2, and then didn't need to upgrade again for the rest of the week. I had the 9,000-gold bill on night 4 of 5. If you don't need to buy anything, every spend isn't a bet. It's a tax you can skip. The first pillar was broken, and no test could have told me, because nothing was technically wrong.
+
+Two days later every note on that list had a row: the task that answered it, and its status. One rule on that page has outlived the playtest: _a row with no task is a gap, not a done note._
+
+**November 21**, a played session that only made it into the decision log, was the one where I stopped asking for numbers. Four nights with no upgrades, easy. Card hits and circling carried the week. My words that day, in the log: "I feel all the system is limited", and "why having more upgrades if I don't even need them or combinations?"
+
+That second question is the reason of the game, asked from the other side. The decision under it (D809) reads like a confession:
+
+<Comparison
+  title="After ten rounds of tuning (D809)"
+  wrong="More number rounds, new enemy designs, upgrade fusions. Ten rounds of number tuning had already missed the feel."
+  right="Design before numbers. Work with the enemies we have. No new upgrades until the existing ones are needed. Pressure first. Write it up before any build."
+  language="text"
+/>
+
+A few decisions later, the balance work restarted in a clean session from a one-page brief, with a definition of done before any tuning: a bot fitted to my own play clears the demo in about half its runs, Rocco is never knocked out on a Monday, and a run that skips upgrades or deals does clearly worse than one that uses them. Part 3 is about what happened next.
+
+**November 30.** Week 1 again, on the latest main. The notes:
+
+<Callout type="quote" author="My playtest notes, November 30">
+  The game now feels less boring but it feels dead; it is not emotional, not chaotic.
+</Callout>
+
+And: "The first 2 days feel so simple and easy still; it starts being fun around night 3." And: "The first waves always feel the same, even when the day is more advanced." A week only works if Monday and Friday feel like different days. Mine felt like the same day with more rats.
+
+This is the part that was harder than Guildhall. A visualizer that renders correctly is done. A game can render correctly, pass every test, balance on paper, and still be flat, and the only instrument that detects flat is a person playing it.
+
+## From building to deciding
+
+Here is what the repo looks like after 42 working days.
+
+<StatBlock
+  title="Raccoon Heist, October 19 to December 3, 2026"
+  stats={[
+    { value: '4,669', label: 'Commits' },
+    { value: '42', label: 'Working days' },
+    { value: '981', label: 'Written decisions' },
+    { value: '569', label: 'Board tasks' },
+  ]}
+/>
+
+<Terminal
+  title="Recounting it"
+  lines={[
+    { type: 'input', prompt: '$', content: 'git log --oneline | wc -l' },
+    { type: 'output', content: '4669' },
+    {
+      type: 'input',
+      prompt: '$',
+      content: 'git log --format=%ad --date=short | sort | uniq -c | sort -rn | head -3',
+    },
+    { type: 'output', content: ' 267 2026-11-12' },
+    { type: 'output', content: ' 246 2026-10-21' },
+    { type: 'output', content: ' 242 2026-10-28' },
+    {
+      type: 'input',
+      prompt: '$',
+      content: "grep -c '^| [0-9]' docs/DECISIONS.md",
+    },
+    { type: 'output', content: '981' },
+    {
+      type: 'input',
+      prompt: '$',
+      content:
+        "git log --format=%s | awk -F'[(:]' '{print $1}' | sort | uniq -c | sort -rn | head -3",
+    },
+    { type: 'output', content: '1961 docs' },
+    { type: 'output', content: '1211 feat' },
+    { type: 'output', content: ' 600 fix' },
+  ]}
+/>
+
+About 110 commits a day, 711 test files, and a peak of 267 on November 12, the day after the November 11 playtest. I could tell this story as a velocity story. It isn't one. Look at the last line: there are more `docs` commits than `feat` commits. 755 of them are the board alone.
+
+The number I care about is the decision log. 981 rows, each one a call: what was decided, why, and what was rejected. Here is how the two counts moved against each other, week by week:
+
+<BarChart
+  title="Commits per written decision, by week"
+  categories={['Oct 19', 'Oct 26', 'Nov 2', 'Nov 9', 'Nov 16', 'Nov 23']}
+  series={[{ name: 'Commits per decision', values: [6.5, 7.1, 4.4, 5.1, 2.7, 2.3] }]}
+  decimals={1}
+  max={8}
+  highlight={[4, 5]}
+  xLabel="Week starting"
+  yLabel="Commits per decision"
+  caption="Commits 1,009, 898, 505, 1,239, 414, 395; decisions added 155, 126, 114, 242, 151, 175. Counted from git history of docs/DECISIONS.md. The week of November 30 is partial and left out."
+/>
+
+In the first two weeks it took about seven commits to produce one decision. By the last two, between two and three. The commits fell by more than half. The decisions didn't.
+
+That is the shift. In Guildhall, most of my time went into building, and the decisions were the occasional fork. In Raccoon Heist the building got cheap enough that the decisions became the work. Agents can build a take counter fast. They can't tell me whether a take counter should exist.
+
+### The harness that came out of it
+
+Day three also produced the decision I'd keep if I had to throw away the rest. D87, written after layouts and pacing had been rebuilt several times after being built:
+
+<ProcessFlow
+  title="Design harness before building (D87)"
+  steps={[
+    {
+      title: 'Brief',
+      description: 'The question, a reference game, measurable targets.',
+    },
+    {
+      title: 'Math',
+      description: 'An economy model, a combat and space model, headless bot sweeps.',
+    },
+    {
+      title: 'Bands',
+      description: 'Targets from a teardown of reference games, written down before tuning.',
+    },
+    {
+      title: 'Lab',
+      description: 'A prototype for feel, on a branch, behind a switch.',
+    },
+    {
+      title: 'My OK',
+      description: 'On a mockup or a short clip. No feature is built on an idea alone.',
+    },
+    {
+      title: 'Build, then measure',
+      description: 'Implementation with tests, then telemetry from real play.',
+    },
+  ]}
+/>
+
+The rejected alternative on that row is "Build first, fix after the playtest". That had been my default. With agents it gets worse, not better, because building is so fast that you can rebuild a screen four times before you notice you never decided what it was for.
+
+### One question at a time
+
+The session prompt for the agent that runs the project (I call it the co-director) has a section on how to talk to me. Three lines from it do most of the work:
+
+> One question at a time with AskUserQuestion, your recommendation first, the trade-off in one line.
+>
+> The owner reviews visuals with his eyes: show a mockup or a clip, not prose.
+>
+> Record each call as a draft; the owner confirms them at `/agentry:close`. A call not written down did not happen.
+
+One question at a time sounds slow. It's the opposite. A wall of twelve questions gets twelve tired answers. One question with a recommendation, a picture and the cost of changing it later gets a real answer in a few seconds, and the answer goes into the log with the reason next to it. Weeks later, when an agent proposes something that contradicts it, the log says no before I have to.
+
+### Agentry conducts; I decide
+
+The building itself runs through [Agentry](https://github.com/silentthreadstudio/agentry), the Claude Code plugin I wrote for exactly this. Every task on the board has a contract: the files it owns, what it must keep, its acceptance. One agent builds it in its own git worktree. A second agent, who didn't write it, verifies it. It lands on main only after the repo's own gate is green: the tests, two parity oracles that prove a change didn't move the game (part 3 explains them), and for anything I'll see, my OK on a clip.
+
+Of the board's tasks with a recorded verdict, 325 passed with notes, 35 passed clean and 6 are recorded as FAIL. "With notes" is the honest middle: it works, and here's what the verifier didn't like.
+
+The part that still surprises me is the nights. I wrote a rule in late October: the night runs for volume until the battery stop, and never blocks on me. A taste call that would block work is taken by the agent from the written direction, and left for my morning review. Here's a slice of a real night log, from November 24:
+
+<Terminal
+  title=".agentry/work/balance-week/night_log.md (trimmed)"
+  lines={[
+    { type: 'text', content: '23:37  Night started' },
+    { type: 'text', content: '23:52  PRS-11 landed; verifier PASS WITH NOTES' },
+    {
+      type: 'text',
+      content: '00:21  DEBT-80 landed: tough_kills now count real tough kills',
+    },
+    {
+      type: 'text',
+      content: '00:28  ideas_days.md: confirmed by diff, week 1 Mon = Tue, Wed = Thu',
+    },
+    {
+      type: 'text',
+      content: '00:43  Diagnosis: 90% of hits are Rat Runts, 89% with 6+ enemies within 120 px',
+    },
+    {
+      type: 'text',
+      content: '02:10  Full demo, improved bot, 16 seeds: 27,000 bill -> demo cleared 8/16',
+    },
+    {
+      type: 'text',
+      content: '02:56  Code read: Monday onboarding applies to week 1 only. Idea for owner.',
+    },
+  ]}
+/>
+
+Read the 00:28 line again. At half past midnight an agent confirmed, by diffing the data, that Monday and Tuesday of week 1 were the same night. I'd been saying it felt that way. Now it was a fact with a file path, and an idea for me to decide on in the morning.
+
+That's the division of labour now. Agents build, measure, diff and propose. I make the calls they can't: what the game is for, which of two clips feels right, whether a rule is fun.
+
+## What went wrong
+
+Plenty. Here are the ones that taught me something.
+
+**The playtest that measured the wrong game.** On November 26 I played the whole demo: 10 of 10 nights, never knocked out, one shopping trip, 34.8K gold left over. It looked like the game was far too easy. Then the plan written that evening opens with a correction. The agent that launched the build for me had launched it without `--pressure=all`, so four pressure pieces (rats speeding up through the week, extra Valets, coins that stick, the deals shop) were off. Every bot sweep had them on. My run said "the default game is easy for me", not "the bots are hopeless". One flag, and a new line in the launch instructions.
+
+**Ten rounds of number tuning.** Before D809, I asked for tuning rounds against a target I hadn't written down. Each round moved numbers. None of them fixed the feeling that the systems didn't matter, because the problem wasn't a number. It was that nothing on screen gave you a reason to buy the next thing.
+
+**An intro that read as slop.** I asked for the story intro to be rebuilt as animated scenes. The first round came back, and the decision (D710) is blunt: it "reads as forced AI slop, stiff", below the earlier proof, not aligned with the game. The old intro stayed. Generated work is a first draft, and sometimes the right call on a first draft is no.
+
+**Scope.** The demo was going to be all of Act I. On November 18 it became weeks 1 and 2, with a Friday rush that beats any first-run build so every player fails naturally, and then Vermino calls his crew off. Smaller, and for the first time it had an ending that meant something.
+
+## What I'd tell you to steal
+
+<DecisionLog
+  title="Building a game with agents, what held up"
+  decisions={[
+    {
+      proposal: 'Treat a game like a visualizer: build it, then look at it',
+      verdict: 'rejected',
+      reasoning:
+        'A visualizer has an answer key. A game does not. Looking tells you it renders; only playing tells you it has a reason.',
+    },
+    {
+      proposal: 'Give every mechanic a reason inside the world',
+      verdict: 'accepted',
+      reasoning:
+        'Coins spill because the Boss pays his goons in advance. No number changes; the game stops reading like a spreadsheet.',
+    },
+    {
+      proposal: 'Keep a decision log with a "rejected" column',
+      verdict: 'accepted',
+      reasoning:
+        '981 rows. The rejected column is what stops an agent from proposing last month’s mistake with fresh confidence.',
+    },
+    {
+      proposal: 'Ask the owner twelve questions at once',
+      verdict: 'rejected',
+      reasoning:
+        'One question, a recommendation, a picture, the cost of changing it later. Answered in seconds, written down for good.',
+    },
+    {
+      proposal: 'Map every playtest note to a task the same week',
+      verdict: 'accepted',
+      reasoning: 'A row with no task is a gap, not a done note.',
+    },
+    {
+      proposal: 'Tune numbers until it feels right',
+      verdict: 'rejected',
+      reasoning: 'Ten rounds missed it. Write what done means first, then design, then numbers.',
+    },
+    {
+      proposal: 'Let agents work overnight without blocking on you',
+      verdict: 'deferred',
+      reasoning:
+        'Huge for volume, as long as taste calls are held for your morning look and the launch flags are written down.',
+    },
+  ]}
+/>
+
+<Callout type="tip">
+  When building gets cheap, your bottleneck becomes deciding. Make deciding cheap too: one question
+  at a time, a picture first, and a log that remembers why.
+</Callout>
+
+## The lesson
+
+I thought Raccoon Heist would be easier because the code would be smaller. The code was never the hard part. Guildhall asked me to show something true. Raccoon Heist asks me to make something up and then make you believe it: why the bill, why the coins, why Friday matters more than Monday. No agent can decide that for me, and no test can tell me I got it right.
+
+So my job changed. I write fewer lines and more decisions. I play more and read diffs less. The agents got better at building every week. The game only got better on the days I decided something.
+
+**A visualizer is done when it's true. A game is done when it matters.**
+
+Next in the series, part 2: **feel**. Why the first version of every effect looked like nothing, why I ended up picking the bold one every time, and why no number lands in the game until I've watched it on my phone.

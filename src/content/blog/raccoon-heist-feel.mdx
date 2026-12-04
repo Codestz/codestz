@@ -1,0 +1,425 @@
+---
+title: 'Feel: Why the Careful Version Always Looked Like Nothing'
+description: "On November 30 my playtest note said Raccoon Heist 'feels dead'. Two days later hits, kills, the Mob's arrival, the night's end, the take counter and the jackpot had all been rebuilt, each one approved on a phone clip before it landed, and I had picked the bold version every single time. How I work on feel with agents: an audit, switches, SUBTLE and BOLD presets, hit-stop that never touches the simulation, sound built from measurements, and generated art as a first draft. Part 2 of the Building Raccoon Heist series."
+publishedAt: '2027-01-05'
+category: 'ai'
+tags:
+  [
+    'raccoon-heist',
+    'game-feel',
+    'godot',
+    'sound-design',
+    'ai-workflow',
+    'claude-code',
+    'agentry',
+    'building-raccoon-heist',
+  ]
+featured: false
+type: 'experiment'
+author: 'Esteban Estrada'
+thumbnail: '/images/blog/raccoon-heist-02-feel.webp'
+series: 'Building Raccoon Heist'
+seriesOrder: 2
+---
+
+Here is a 40-rat fight in Raccoon Heist with four feel changes switched on: hits that land on the rat, kills that pop, rats that kick the door in, and a night that builds to its bell.
+
+<Video
+  src="/videos/blog/raccoon-heist/all-four-40-rat-fight.mp4"
+  poster="/videos/blog/raccoon-heist/all-four-40-rat-fight-poster.webp"
+  title="A 40-rat fight in Raccoon Heist with the four feel items on: rats recoil when struck, kills launch and pop, rats step in through a kicked door"
+  label="All four on, 40 rats"
+  caption="The combined clip. Same fight, same seed as the build before it; only the view changed."
+/>
+
+The day before this clip was made, my playtest notes said this:
+
+<Callout type="quote" author="My playtest notes, November 30">
+  We need a VFX, motion and effects pass, anything related with that. The game now feels less boring
+  but it feels dead; it is not emotional, not chaotic.
+</Callout>
+
+After the four landed, my note was short: _looking more frenetic._
+
+Nothing about the game's rules changed for it. Same rats, same HP, same gold, same bill. Two balance oracles that replay fixed nights came out identical, seed for seed. What changed was a rat moving 4 pixels when a card hits it.
+
+In [part 1](/experiments/raccoon-heist-a-game-is-not-a-visualizer) I wrote that a game has to give you a reason to care. Feel is the second half of that. A reason you can't feel is just a rule.
+
+**Feel isn't polish you add at the end. It's a design decision, and the careful version of every decision looks like nothing.**
+
+## Why it felt dead
+
+The odd part is that I already had a feel plan. On October 28 I approved a feel bible: every moment in the game on one ladder (small, medium, BOOM), each with a recipe of anticipation, impact and reward, sound, camera, light and a calm version. It named real problems. The 777 jackpot had a dead half second between the last reel stopping and the payout. The full house was a ring nobody could find in a crowd. The bible named the fix for both: a build-up and a protagonist.
+
+A month later the game still felt dead. So on November 30, the day of that note, the next step was an audit, not a fix. Five agents, each with one lens (feel direction, combat effects, motion and timing, reward and UI juice, comfort and readability), read the code, the data, the docs and the existing captures. Nothing was built. All five agreed on the cause:
+
+> The feel kit spends on rare moments and almost nothing on the frequent ones. A night is minutes of card hits, fodder kills, pickups and arrivals, and those get a one-frame white flash, a 1 px spark and a few chips: the rat does not move when struck.
+
+And the line I keep coming back to: Rocco's own pain was loud (shake, hit-stop, a crimson flash) while the Mob's pain was silent, "so it reads as a spreadsheet resolving."
+
+The bible wasn't wrong. It was aimed at the wrong end. It had judged a card hit "right" for a 1,000-rat crowd, where anything more becomes noise, and never asked what one hit on one rat looks like on night 1, when there are eight of them. The audit also counted 14 tween uses in all of `src/`. Almost nothing in the game eased.
+
+<StatBlock
+  title="Feel, in the repo"
+  stats={[
+    { value: '30', label: 'Feel resources in data/feel' },
+    { value: '32', label: 'FEEL tasks on the board' },
+    { value: '39', label: 'Feel review clips' },
+    { value: '2 days', label: 'From "feels dead" to the jackpot landing' },
+  ]}
+/>
+
+The audit ranked eight fixes by cost: hits land on the target, the take counter as a slot payout, powers with a face, the Mob arrives, kills escalate, the jackpot's coins from the slot, the slot preview, and a night-end arc. It also had a "what not to do" list that saved more time than any fix: no hit-stop or shake on fodder, no flashes on hits or spawns, no camera zoom, no second BOOM over a BOOM, nothing that hides Rocco.
+
+## Hit-stop, and the rule under all of it
+
+Hit-stop is the oldest trick in the genre: freeze the world for a few frames on a big impact, and the impact feels heavy. Raccoon Heist has one, and it's strict.
+
+```gdscript
+# src/gameplay/fx/hitstop_clock.gd (doc comment, trimmed)
+## The capped hitstop budget: a HitstopCue asks for N session ticks to be skipped, the session's tick
+## gate takes them one by one with consume(). A request is capped at FeelConfig.hitstop_max_ticks and refused within
+## hitstop_min_interval_s of the last accepted one, so only the big beats freeze the world and never back to back.
+## ...
+## This clock only counts: it never touches the simulation.
+```
+
+At most 6 ticks, and never a new freeze within half a second of the last. The two biggest hands (straight flush and royal flush) get it, and so does Rocco getting hurt. Lower hands never freeze. Fodder never freezes. With 300 rats on screen, a freeze on every kill turns the game into a slideshow.
+
+The last line of that comment is the rule under every feel change in this post: **feel never touches the simulation.** The game is deterministic. Every random draw comes from a named stream, and two oracles replay fixed nights and diff the result against a recorded baseline (part 3 explains them). Every feel item in this post shipped behind a switch, with OFF reproducing the old look exactly, and all but one with both oracles identical with the switch ON. A rat that recoils 4 pixels moves its sprite, not its body. The hit lands on the view. The one exception, the jackpot, changes when the gold arrives, and its spec made the builder measure and report that change instead of re-recording the baseline.
+
+That rule is what let me say yes fast. I never had to ask whether a new effect changed the balance. The oracles answered it before I saw the clip.
+
+## Hits land: 1.5 pixels was nothing
+
+The first fix was the cheapest one. A struck rat should react: lean along the hit, squash, stretch, settle, hold its own animation for two frames, and throw a small spark in the direction the card went. The spec bounded the lunge at 1 to 2 pixels. Careful. Sensible.
+
+The builder's first pass used 1 pixel for fodder, a squash of 0.10 and an 8 by 2 pixel streak. Its own note on that pass: it did not read at phone size. The retune moved everything to the top of the spec's bounds: 1.5 pixels for fodder, 2 for tough rats and elites, a squash of 0.12 to 0.15. Then the builder made a second preset outside the bounds, for comparison only, and labelled them SUBTLE and BOLD.
+
+<Video
+  src="/videos/blog/raccoon-heist/hit-off-subtle-bold.mp4"
+  poster="/videos/blog/raccoon-heist/hit-off-subtle-bold-poster.webp"
+  title="One rat struck once by a card at half speed, three times: off, the subtle preset and the bold preset"
+  label="One hit, 0.5x: OFF, SUBTLE, BOLD"
+  caption="The one-rat compare. SUBTLE stays close to OFF at phone size. BOLD reads."
+/>
+
+The morning report put it in one line: _SUBTLE looks almost like OFF; BOLD reads._ I picked BOLD. This is what ships:
+
+```ini
+; data/feel/hit_reaction_bold.tres (trimmed)
+lunge_px = PackedFloat32Array(4, 5, 5)        ; fodder, tough, elite
+lunge_out_ticks = 3
+lunge_back_ticks = 5
+squash = PackedFloat32Array(0.25, 0.25, 0.3)
+stretch = PackedFloat32Array(0.12, 0.12, 0.15)
+settle = PackedFloat32Array(0.05, 0.05, 0.06)
+hold_ticks = 3
+crit_hold_ticks = 4
+calm_scale = 0.4
+streak_cap = 24
+```
+
+A 4-pixel lunge sounds violent on paper. On a phone, it's the difference between a hit you see and a hit you're told about. The worry with bigger numbers is a crowd that jitters, so the builder measured it: the mean frame-to-frame pixel difference of a 1,000-rat crowd went from 29.62 to 29.69. Two tenths of a percent. The crowd still reads.
+
+## Four items, one pattern
+
+The hits weren't the exception. Three more items were built the same night, each on its own branch, each with a switch, each filmed OFF, SUBTLE and BOLD on the same seed:
+
+| Item            | SUBTLE (the spec's numbers)                         | BOLD                                               | My pick                                   |
+| --------------- | --------------------------------------------------- | -------------------------------------------------- | ----------------------------------------- |
+| Hits land       | 1.5-2 px lunge, squash 0.12-0.15                    | 4-5 px lunge, squash 0.25-0.30, 3-tick hold        | BOLD                                      |
+| Kills escalate  | 2-tick hold, 4-5 px launch over 6 ticks             | 3-tick hold, 7-8 px launch over 8 ticks            | BOLD                                      |
+| The Mob arrives | door kick, a couple of specks of dust               | door kick, a dust puff you can see                 | BOLD                                      |
+| Night-end arc   | red edge 0.26 at the bell, +1 dB music, quiet chime | edge 0.50, +2 dB music, a second chime, -10 dB dip | Mine: BOLD's sound, a lighter edge (0.38) |
+
+Each row has a builder's concern in the report, and the concerns were good: SUBTLE's dust was "a couple of specks", SUBTLE's chime at the bell was "barely audible", BOLD's red edge "may be heavy". That last one was right, which is why the night end got a third preset: BOLD's sound, a lighter edge. Everything else went BOLD as filmed. One commit swapped four references:
+
+```diff
+# data/feel/feel.tres, commit db681710: ship the owner's picks
+-[ext_resource ... path="res://data/feel/hit_reaction.tres" id="13_react"]
+-[ext_resource ... path="res://data/feel/kill_beat.tres" id="14_kill"]
+-[ext_resource ... path="res://data/feel/mob_arrival.tres" id="14_mob"]
+-[ext_resource ... path="res://data/feel/night_end_subtle.tres" id="13_night_end"]
++[ext_resource ... path="res://data/feel/hit_reaction_bold.tres" id="13_react"]
++[ext_resource ... path="res://data/feel/kill_beat_bold.tres" id="14_kill"]
++[ext_resource ... path="res://data/feel/mob_arrival_bold.tres" id="14_mob"]
++[ext_resource ... path="res://data/feel/night_end_owner.tres" id="13_night_end"]
+```
+
+Here's what I take from that table. The spec's numbers came from the audit's research: comfort rules, a teardown of reference games, flash caps. Every one of them was defensible. And every one of them, on a phone, looked like the game before it.
+
+An agent asked to be careful will be careful. It will put every number at the safe end of the band, because the safe end can be argued for and the bold end can't, not until someone looks at it. That's why the BOLD preset existed at all: not as a recommendation, but so I had something to compare against.
+
+<Callout type="tip">
+  When an agent tunes feel, ask for two presets, not one: the defensible numbers and a version
+  clearly past them. You can't judge "enough" from a single sample.
+</Callout>
+
+## The number that took six tries
+
+The hardest feel problem in the game was one number.
+
+Raccoon Heist is an incremental game. The genre runs on watching numbers climb. On November 11 my note was that our damage counter "feels dead". On November 14 I wrote down what I wanted, in four phases, borrowing from Balatro: a coin drop (the number slams in and compresses), a slot spin (it counts up with a rising tick), a jackpot (a flash, a pop, a ca-ching) and a cash out (it drifts and fades). One line from that spec has held up better than anything else I wrote that month:
+
+<Callout type="quote" author="My notes, November 14">
+  Audio is 50% of the trick.
+</Callout>
+
+What happened next is the honest version of feel work:
+
+<DecisionLog
+  title="The damage number, in order"
+  decisions={[
+    {
+      proposal:
+        'Three sizes: a pop for auto attacks, a fast spin for hand powers, the full slot spin for crits and boss kills (FEEL-21)',
+      verdict: 'accepted',
+      reasoning: 'Built to my four phases, with stand-in sounds until an audio round.',
+    },
+    {
+      proposal: 'A running total over every rat, counting up as Rocco keeps hitting it (D917)',
+      verdict: 'rejected',
+      reasoning:
+        'Mocked, approved, built and verified as the default (UI-12). Then I played it: "the per-rat running numbers feel strange and hide the rats’ faces" (D927).',
+    },
+    {
+      proposal:
+        'Research how other games show damage, then two or three mockups on the real screen, US$1.00 cap (D930, D931)',
+      verdict: 'accepted',
+      reasoning: 'Decide from pictures, not from a description of a number.',
+    },
+    {
+      proposal:
+        'The Take: one total near Rocco, counting up like the coin counter, no icon (D934, D935)',
+      verdict: 'accepted',
+      reasoning:
+        'Floats off his shoulder on the side he is hitting, tilted, warm orange. Landed from a clip (D937).',
+    },
+    {
+      proposal: 'Leave it there',
+      verdict: 'rejected',
+      reasoning:
+        'November 30: "It doesn’t have the emotion and feeling it needs; it is just a plain number changing."',
+    },
+    {
+      proposal: 'The take counter as a slot payout: three in-engine mockups, A, B and C',
+      verdict: 'accepted',
+      reasoning:
+        'I picked B: the payout roll plus a coin flying in from each kill. Landed December 1.',
+    },
+  ]}
+/>
+
+The rejected per-rat numbers are the lesson I paid most for. I approved them from a mockup. They were built, tested and verified, and they were wrong the moment I played with them, because a mockup is still. In motion, a number over every rat covers every rat's face, and the rats' faces are how you read the fight.
+
+The direction mockup for the take counter came from an image model, on the real game screen. It's useful and it's not the answer:
+
+<Figure
+  src="/images/blog/raccoon-heist/take-counter-direction.webp"
+  alt="A generated direction mockup of the take counter: four stacked numbers, 2,300, 920, 240 and 85, in cream, gold and orange, with a x12 streak under them, over a casino floor with rats and a coin spill"
+  label="Direction mockup, generated"
+  caption="A Gemini mockup from the feel audit, direction only, never shipped: four tiers stacked so you can compare them. The game shows one number at a time."
+/>
+
+The builder then made three versions in the engine, on a real floor, with the same scripted take sequence: one kill worth 18, then a 32-hit fight to 2,400. Here's B, the one I picked, built and filmed for review at tier 4:
+
+<Figure
+  src="/images/blog/raccoon-heist/take-counter-built.webp"
+  alt="The built take counter in the game: a large cream number 2,001 with an ink outline next to Rocco, x 15 under it, rats with baseball bats around him on red carpet"
+  label="Take counter B, built"
+  caption="Tier 4 (1,500 and up): the biggest size, the brightest gold, a ring pulse on entering it. The x 15 is the kill streak, shown from 5 kills."
+/>
+
+Its rules are data, so I can read them in one screen:
+
+```ini
+; data/ui/take_counter.tres
+tier_from = PackedInt32Array(100, 500, 1500)   ; tiers 2, 3, 4 start here
+sizes = PackedFloat32Array(1.5, 2, 2.5, 3)
+roll_base_s = 0.35                              ; roll time: 0.35 s + 0.05 s a tier
+roll_tier_s = 0.05
+roll_cap_s = 0.6
+ticks_max = 12                                  ; one tick per step, a semitone up each
+streak_from = 5
+coins_per_s = 6                                 ; version B: a coin flies in per kill
+```
+
+Two details in there are worth stealing. The roll scales with the tier but caps at 0.6 seconds, because in an incremental game a big number that takes long to arrive feels sluggish, not grand. And the tier reads by size and accent, never by colour alone, with every fill measured at 7:1 contrast or better against its ink outline.
+
+The "semitone up each" is where my 50% line lives. The take's roll plays the game's existing count tick, and the sound player climbs a pitch ladder on quick repeats:
+
+```gdscript
+# src/core/audio/sfx.gd
+var step := 0
+if played_before and since_last <= recipe.pitch_step_window_ms:
+	step = mini(_ladder_step[id] + 1, _top_step(recipe))
+_ladder_step[id] = step
+_last_play_msec[id] = now_msec
+
+var stream: AudioStream = recipe.sample if use_samples and recipe.sample != null else _streams[id]
+var pitch := pow(2.0, _semitones(recipe, step) / 12.0)
+pitch *= 1.0 + _rng.randf_range(-recipe.pitch_jitter, recipe.pitch_jitter)
+```
+
+Ticks within 250 ms of each other climb a semitone, up to 12. A small random jitter keeps rapid repeats from sounding robotic. Twelve ticks rising is a tension you feel before you read the number.
+
+## Sound: the coin that was built from two recordings
+
+Sound was where I learned that "matches the brief" and "sounds right" are different tests.
+
+The audio bible set a mood: a cartoon 1950s casino, a real jazz band, warm and punchy, nothing above a 5 kHz warmth ceiling. Generated sound effects matched its list of don'ts. In play, the coins sounded "off". The first fix (D224) was a style block that every sound prompt starts with, so every effect lives in the same world.
+
+The coin needed more than a prompt. After a hunt through generated takes, built families and in-mix previews, the floor coin became a coin **built in code** (D256), from measurements of two reference recordings I chose: narrow ringing modes around 5.5, 6.9 and 9.3 kHz as a beating pair, one at 11.8 kHz, and a short knock around 1.9 kHz for weight. One contact, no shake. Three metals: bronze shorter and warmer, silver the base, gold a longer ring with more shine.
+
+The coin is the one exception to the warmth ceiling, and the decision says why: the old 3.5 kHz low-pass "removed exactly what makes a coin sound like a coin". My reaction when I heard it in the mix is in the log too: "this is way better from what we have … we can use this."
+
+Then the rest of the coin family failed in the mix: "on second 4 and after that I hear 2 sounds strange." The flying coin and the night's sweep were rebuilt from the same generator, and the slot payout, "an important one to hear", went up 3.5 dB. You can't review sound from a spec, and you can't review it in isolation. You review it in the mix, at the second it plays.
+
+## The jackpot: three answers to one question
+
+The 777 is the biggest moment in the game. It has had three designs, and two of them were mine to reject.
+
+**October 28 (D231).** The feel bible picked concept A: the cabinet erupts, with a slow third reel to fill the dead half second, coins streaming into Rocco's sack, one count-up.
+
+**Later in November (D923).** A random-event pass brought in a Hand Pay ferret: the 777 celebrates at once, a ferret walks the win over from the nearest door, and the coins pour out when he arrives. Approved.
+
+**November 30.** In play: "The animal that comes to give you the jackpot: I don't like it, it is strange. I prefer coins coming from the slot on the floor." The ferret's files were kept for later; the coins went back to the cabinet.
+
+The geyser was built overnight behind a switch, with SUBTLE and BOLD presets again. SUBTLE throws 18 coins in three volleys; BOLD throws 36, higher and faster, with three glints taken from the game's shared light budget (three light starts a second for everything, so on a busy floor the glints just don't start). One rolling number on the cabinet, 0.7 seconds, the count tick climbing. I picked BOLD. It landed on December 2.
+
+That same afternoon, putting the new slot panel over the geyser surfaced a problem nobody had looked for:
+
+<Figure
+  src="/images/blog/raccoon-heist/jackpot-number-pileup.webp"
+  alt="A 777 jackpot in the game: the reel panel shows 777 with +1920 in a chip above it, a large +1,875 over the reels, '60 gold' under it, a JACKPOT banner cut off at the left edge and Rocco in a burst of light"
+  label="Three numbers for one win"
+  caption="A review capture from December 2: the panel chip, a big count-up and a '60 gold' popup all speak for the same 777. Fixed the same afternoon: the 777 shows one number."
+/>
+
+The feel bible's rule was already "one number per moment". Three systems each followed it on their own and broke it together. Only a capture of the real game showed it.
+
+## Clips are the gate
+
+All of this hangs on one rule from the first week of the project (D87): no feature is built on an idea alone, and no number or behaviour lands until I've said OK to it. For feel, the OK is given on a clip.
+
+The rules for those clips are written in the session prompt every agent loads: made for my phone, one subject per clip, cropped tight, about 10 seconds, at most two side by side, before and after on the same seed. A later decision (D262), from a day I was away with only a phone, made it the default: anything that would wait for my hands-on test is tested by the agents, recorded with sound and sent to me, and my OK on the clip closes it.
+
+<ProcessFlow
+  title="One feel item, from note to main"
+  steps={[
+    {
+      title: 'Note',
+      description: 'My playtest words, unedited: "it feels dead".',
+    },
+    {
+      title: 'Audit',
+      description: 'Read-only specialists find the cause and rank fixes by cost. Nothing built.',
+    },
+    {
+      title: 'Spec',
+      description:
+        'View only, a switch, OFF equals today exactly, a "never" list, clips as acceptance.',
+    },
+    {
+      title: 'Lab branch',
+      description: 'Built in its own worktree with tests. Both oracles identical. Nothing merged.',
+    },
+    {
+      title: 'Clips',
+      description:
+        'OFF, SUBTLE, BOLD on one seed, at half speed where it matters, 9:16 for a phone.',
+    },
+    {
+      title: 'My pick',
+      description: 'One word in the morning, or "in between". Then one lane lands it on main.',
+    },
+  ]}
+/>
+
+From the note on November 30 to the slot preview landing on December 2, that loop ran seven times. The agents built through the night. My part was watching clips and picking, one word per item.
+
+## Art: a first draft, never the answer
+
+Art follows the same rule, and I'll keep it short because it deserves its own post.
+
+Raccoon Heist has no artist. Characters are generated with an image model, and the pipeline has rules learned by testing: never generate from text alone, always from a master reference plus a style lock; generate as pixel art, because converting a cartoon to pixels makes mush; then key out the magenta background, downscale to the target height, snap every pixel to the fixed palette and add a 1-pixel ink outline. Fixes are scripted, never hand-painted frame by frame.
+
+<Figure
+  src="/images/blog/raccoon-heist/rocco-raw-card-throw.webp"
+  alt="A generated raw sprite strip on magenta: Rocco the raccoon in a red vest throwing a playing card, in three poses: wind-up with the card by his ear, release with the card leaving his fingers, follow-through with an open paw"
+  label="A raw, before the pipeline"
+  caption="Rocco's standing card throw as it comes out of the model: three poses on magenta, about 2,700 pixels wide. The pipeline turns it into an 80-pixel sprite on the game's palette."
+/>
+
+The raw is the first draft. I approve it or I don't, and then the pipeline cleans it before anything ships. `art/raw` holds 1,439 raw images, and the generation log records 689 API calls since October 24 for US$68.31. That log doesn't include images made in the browser playground, so the real count is higher.
+
+The rejections are the useful part. A Chip Golem enemy was cut because it "doesn't align anything with the rest of enemies". The first generated HUD round was "so bold and forced". The animated intro rebuild was "forced AI slop". And the rule the feel audit put at the bottom of its "what not to do" list: Gemini output as shipped art. An image model is fast at giving me something to react to. It is not the one deciding what the game looks like.
+
+## What went wrong
+
+**The feel bible solved the BOOMs and left the floor dead.** I approved a good document that looked at the rare moments. Nobody, including me, asked what one hit on one rat looked like until a month later.
+
+**Every SUBTLE preset was too subtle.** Four of four. Five, counting the jackpot. The spec's bounds were reasonable and invisible.
+
+**I approved the per-rat numbers from a still.** Then rejected them in motion. A mockup can't show you what a number does to a moving crowd.
+
+**The ferret.** Approved, built, then cut on the first real play. Funny on paper, strange in the game.
+
+**The parts nobody owned.** The kill chain's new sounds first played outside the cue system, which meant they could skip the comfort rules (caught in the morning report, fixed before landing). The chain's top tiers were hard to see in a pile of coins. Three systems each drew their own 777 number.
+
+## What I'd tell you to steal
+
+<DecisionLog
+  title="Feel with agents, what held up"
+  decisions={[
+    {
+      proposal: 'Put feel behind a switch, with OFF reproducing today exactly',
+      verdict: 'accepted',
+      reasoning:
+        'Every item could be filmed before and after on one seed, and undone with one line of data.',
+    },
+    {
+      proposal: 'Let feel touch the simulation (real knockback, hit-stop on fodder)',
+      verdict: 'rejected',
+      reasoning:
+        'View only. The oracles prove the balance didn’t move, so a feel review is only about feel.',
+    },
+    {
+      proposal: 'Ship the spec’s safe numbers',
+      verdict: 'rejected',
+      reasoning: 'SUBTLE looked almost like OFF, every time. Always film a BOLD next to it.',
+    },
+    {
+      proposal: 'Audit before fixing: why does it feel dead?',
+      verdict: 'accepted',
+      reasoning:
+        'The cause was one sentence: the kit spent on rare moments and nothing on frequent ones. Eight fixes followed from it.',
+    },
+    {
+      proposal: 'Approve motion from a still mockup',
+      verdict: 'rejected',
+      reasoning: 'The per-rat numbers looked fine still and hid every rat’s face in motion.',
+    },
+    {
+      proposal: 'Judge sound in the mix, at the second it plays',
+      verdict: 'accepted',
+      reasoning: '"On second 4 and after that I hear 2 sounds strange" is a note no spec produces.',
+    },
+    {
+      proposal: 'Ship generated art as it comes out',
+      verdict: 'rejected',
+      reasoning: 'A raw is a first draft: approved, then cleaned to the palette before it ships.',
+    },
+  ]}
+/>
+
+## The lesson
+
+Agents made feel cheap to try. Four presets a night, filmed, tested, oracles green, waiting on my phone in the morning. What they couldn't do was tell me which one was right, and when they had to guess, they guessed careful.
+
+Careful is the wrong default for feel. A hit you have to look for isn't a hit. A chime you can barely hear isn't a reward. The only way I found that out was watching each one, on the device I'd actually play on, next to a version that went too far.
+
+**The safe numbers can be defended. Only the bold ones can be felt.**
+
+Next in the series, part 3: **balance**. Week 2's Friday knocks out 78% of the runs that reach it, the obvious fix was to soften Friday, and the bots said those runs were lost three nights earlier.

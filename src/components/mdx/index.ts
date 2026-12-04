@@ -32,3 +32,5 @@ export { Video } from './Video';
 export type { VideoProps } from './Video';
 export { Gallery } from './Gallery';
 export type { GalleryProps, GalleryImage } from './Gallery';
+export { BarChart } from './BarChart';
+export type { BarChartProps, BarSeries, BarBand, BarTone } from './BarChart';
