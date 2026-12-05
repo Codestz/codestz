@@ -142,13 +142,13 @@ I build developer tools that make AI agents smarter.
 > I write about AI-driven development, MCP integrations, and developer tooling at **[codestz.dev](https://codestz.dev)**
 
 <!-- BLOG-POST-LIST:START -->
+- [The Wall Isn't Where You Lose: Balancing Raccoon Heist With Bots and Data](https://codestz.dev/experiments/raccoon-heist-the-wall-isnt-where-you-lose) — Jan 2027 · 32 min
+- [Feel: Why the Careful Version Always Looked Like Nothing](https://codestz.dev/experiments/raccoon-heist-feel) — Jan 2027 · 22 min
+- [A Game Is Not a Visualizer: Why Raccoon Heist Was Harder Than Guildhall](https://codestz.dev/experiments/raccoon-heist-a-game-is-not-a-visualizer) — Dec 2026 · 19 min
 - [Invisible Wins: 60 FPS for a Whole Kingdom, Even on a Phone](https://codestz.dev/experiments/guildhall-60fps-performance) — Oct 2026 · 20 min
 - [Feet That Don't Skate: Why 'It Looks Right' Is the Hardest Requirement](https://codestz.dev/experiments/guildhall-animations-and-timing) — Oct 2026 · 17 min
 - [Procedural Generation: Where the Models Kept Failing, and Stacked Hexes Did Not](https://codestz.dev/experiments/guildhall-procedural-generation) — Oct 2026 · 16 min
 - [The Game Engine Hiding Inside a React App](https://codestz.dev/experiments/guildhall-react-typescript-3d) — Oct 2026 · 18 min
-- [Give the AI Eyes: The Studio That Saved Guildhall](https://codestz.dev/experiments/guildhall-studio-give-ai-eyes) — Oct 2026 · 11 min
-- [A Math Class, a Mario Clone, and Why Nobody Walks Through Walls in Guildhall](https://codestz.dev/experiments/guildhall-unity-lessons-collisions) — Oct 2026 · 17 min
-- [LangGraph: When the Agent Loop Becomes a State Machine](https://codestz.dev/experiments/langgraph-stateful-orchestration) — Jun 2026 · 8 min
 <!-- BLOG-POST-LIST:END -->
 
 ---
